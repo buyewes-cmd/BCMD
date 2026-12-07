@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>G &amp; S Selections – Inventory</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#004275">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f4f6f8;--card:#fff;--tx:#1b2430;--mu:#66727f;--ac:#0f5c4d;--ac2:#e3f1ee;--bd:#dbe1e6;--bad:#b42318;--badbg:#fdeceb;--warn:#fff4d6;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12171c;--card:#1c242c;--tx:#e8edf1;--mu:#98a4af;--ac:#4cc3a8;--ac2:#1d3a34;--bd:#2d3842;--bad:#ff8a80;--badbg:#3a1f1d;--warn:#3a3217;color-scheme:dark}}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--bd);flex-wrap:wrap}
+#logo{height:44px;max-width:120px;object-fit:contain;display:none;cursor:pointer}
+#logoBtn{font-size:12px}
+h1{font-size:18px;margin:0;flex:1}
+nav{display:flex;gap:6px;padding:10px 16px;overflow-x:auto;background:var(--card);border-bottom:1px solid var(--bd)}
+nav button{white-space:nowrap;border:1px solid var(--bd);background:var(--bg);color:var(--tx);padding:8px 14px;border-radius:20px;cursor:pointer;font:inherit}
+nav button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+main{padding:16px;max-width:1100px;margin:auto}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.stat{background:var(--ac2);border-radius:10px;padding:12px}.stat b{display:block;font-size:26px}.stat span{color:var(--mu);font-size:13px}
+h2{font-size:16px;margin:0 0 12px}
+label{display:block;font-size:13px;color:var(--mu);margin:8px 0 3px}
+input,select,textarea{width:100%;padding:9px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+button.pri{background:var(--ac);color:#fff;border:0;padding:10px 18px;border-radius:8px;font:inherit;cursor:pointer;margin-top:12px}
+button.pri:disabled{opacity:.5}button.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd);padding:7px 12px;border-radius:8px;font:inherit;cursor:pointer}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:520px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--bd);font-size:14px}th{color:var(--mu);font-weight:600;font-size:12px;text-transform:uppercase}
+td.n,th.n{text-align:right}.neg{color:var(--bad);font-weight:600}.low{background:var(--warn)}.bad{background:var(--badbg)}
+.pill{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;background:var(--ac2)}.pill.r{background:var(--badbg);color:var(--bad)}
+.msg{padding:10px 12px;border-radius:8px;margin:10px 0;background:var(--ac2)}.msg.err{background:var(--badbg);color:var(--bad)}
+.hide{display:none}small,.mu{color:var(--mu)}
+</style></head><body>
+<header><img src="/favicon.svg" alt="GS" width="44" height="44" style="border-radius:10px"><img id="logo" alt="G &amp; S logo" title="Click to change logo"><h1>G &amp; S Selections Company Limited <small>· Godown inventory</small></h1>
+<a href="/logout" class="sec" style="font-size:12px;padding:6px 10px;border:1px solid #ccc;border-radius:8px;text-decoration:none;color:inherit">Log out</a><span id="syncdot" style="font-size:12px;color:#888">● …</span><button class="sec" id="logoBtn">Upload logo</button><input type="file" id="logoFile" accept="image/*" class="hide"></header>
+<nav id="nav"></nav>
+<main id="app"><div class="card">Connecting to database…</div></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+/* Talks to this site's own server (server.js) so every device sees the same data. */
+(function(){
+ let state={},version=0;const subs=[];
+ const notify=()=>subs.forEach(f=>f());
+ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+ const snapDoc=(c,id)=>{const d=(state[c]||{})[id];return{id,exists:d!==undefined,data:()=>d?JSON.parse(JSON.stringify(d)):undefined}};
+ const split=p=>{const i=p.indexOf("/");return[p.slice(0,i),p.slice(i+1)]};
+ async function pull(){try{const r=await fetch("/api/data?since="+version,{cache:"no-store"});if(r.status===204)return;if(!r.ok)throw 0;const j=await r.json();version=j.version;state=j.data;notify();setStatus(true)}catch(e){setStatus(false)}}
+ function setStatus(ok){const el=document.getElementById("syncdot");if(el){el.textContent=ok?"● Synced":"● Offline";el.style.color=ok?"#2e9e6b":"#d9534f"}}
+ async function op(o){
+  const m=state[o.collection]=state[o.collection]||{};
+  if(o.op==="update")m[o.id]=Object.assign({},m[o.id],o.data);else m[o.id]=o.data;
+  notify();
+  const r=await fetch("/api/op",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(o)});
+  if(!r.ok){await pull();throw new Error("Save failed ("+r.status+")")}
+  const j=await r.json();version=j.version;setStatus(true);
+ }
+ const mk=(c,id)=>({
+  onSnapshot(cb){const f=()=>cb(snapDoc(c,id));subs.push(f);if(version)setTimeout(f,0);return()=>subs.splice(subs.indexOf(f),1)},
+  set:d=>op({op:"set",collection:c,id,data:d}),
+  update:d=>op({op:"update",collection:c,id,data:d})});
+ window.__gsDb={
+  collection(c){return{
+   onSnapshot(cb){const f=()=>cb({docs:Object.keys(state[c]||{}).map(id=>snapDoc(c,id))});subs.push(f);if(version)setTimeout(f,0);return()=>subs.splice(subs.indexOf(f),1)},
+   add:d=>op({op:"set",collection:c,id:uid(),data:d})}},
+  doc(p){const[c,id]=split(p);return mk(c,id)}};
+ window.__gsDownloads={async save({filename,data}){const b=new Blob([data],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}};
+ window.__gsReady=pull().then(()=>{setInterval(pull,3000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)pull()})});
+})();
+</script>
+<script>
+const REPS=["LYDIA","NANCY","BRENDA","BONY","SUSAN"];
+const TABS=[["dash","Dashboard"],["prod","Products"],["imp","Excel import"],["recv","Incoming stock"],["sell","Sales register"],["perf","Sales performance"],["hist","Movement history"]];
+let db=null,P=[],R=[],S=[],tab="dash",msg=null,imp=null,perfMonth=new Date().toISOString().slice(0,7),histQ="",prodQ="";
+const $=s=>document.querySelector(s),app=$("#app");
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const today=()=>new Date().toISOString().slice(0,10);
+const idOf=c=>String(c).trim().replace(/[^A-Za-z0-9_-]/g,"_");
+const num=v=>{const n=Number(v);return Number.isFinite(n)?n:0};
+
+function bal(){const m={};P.forEach(p=>m[p.code]={p,open:num(p.opening),rec:0,sold:0});
+ R.forEach(r=>{if(m[r.code])m[r.code].rec+=num(r.qty)});
+ S.filter(s=>s.status!=="cancelled").forEach(s=>{if(m[s.code])m[s.code].sold+=num(s.qty)});
+ Object.values(m).forEach(x=>x.rem=x.open+x.rec-x.sold);return m}
+function note(t,err){msg={t,err};render();}
+
+async function init(){
+ await window.__gsReady;db=window.__gsDb;
+ if(!db){app.innerHTML='<div class="card"><b>Sign-in required.</b><p>Open this page while signed in to Claude. The database is only available to signed-in viewers you have shared it with, which keeps access limited to your clerk.</p></div>';return}
+ const sub=(c,set)=>db.collection(c).onSnapshot(s=>{set(s.docs.map(d=>({_id:d.id,...d.data()})));render()},e=>note("Database error: "+(e.message||e.code),true));
+ sub("products",a=>P=a.sort((x,y)=>String(x.code).localeCompare(String(y.code),undefined,{numeric:true})));
+ sub("receipts",a=>R=a);sub("sales",a=>S=a);
+ db.doc("settings/logo").onSnapshot(d=>{const u=d.exists&&d.data().url;const i=$("#logo");if(u){i.src=u;i.style.display="block"}});
+ render();
+}
+$("#logoBtn").onclick=()=>$("#logoFile").click();$("#logo").onclick=()=>$("#logoFile").click();
+$("#logoFile").onchange=e=>{const f=e.target.files[0];if(!f||!db)return;const img=new Image(),fr=new FileReader();
+ fr.onload=()=>{img.onload=()=>{const k=Math.min(1,300/img.width),c=document.createElement("canvas");c.width=img.width*k;c.height=img.height*k;c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  db.doc("settings/logo").set({url:c.toDataURL("image/png")}).catch(x=>note("Logo not saved: "+x.message,true))};img.src=fr.result};fr.readAsDataURL(f)};
+
+function render(){
+ $("#nav").innerHTML=TABS.map(([k,l])=>`<button class="${k===tab?"on":""}" data-t="${k}">${l}</button>`).join("");
+ document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>{tab=b.dataset.t;msg=null;render()});
+ if(!db)return;
+ const v={dash,prod,imp:impView,recv,sell,perf,hist}[tab]();
+ const active=document.activeElement&&document.activeElement.id;
+ app.innerHTML=(msg?`<div class="msg ${msg.err?"err":""}">${esc(msg.t)}</div>`:"")+v;
+ bind();
+ if(active&&$("#"+active)){const el=$("#"+active);el.focus&&el.focus();if(el.setSelectionRange&&el.type==="text")try{el.setSelectionRange(el.value.length,el.value.length)}catch(e){}}
+}
+const prodOpts=()=>P.map(p=>`<option value="${esc(p.code)}">${esc(p.code)} – ${esc(p.name)}</option>`).join("");
+const tbl=(h,rows,cls="")=>`<div class="wrap"><table class="${cls}"><thead><tr>${h.map(x=>`<th class="${x[1]||""}">${x[0]}</th>`).join("")}</tr></thead><tbody>${rows.join("")||`<tr><td colspan="${h.length}" class="mu">Nothing recorded yet.</td></tr>`}</tbody></table></div>`;
+
+function dash(){const b=bal(),a=Object.values(b);const tot=k=>a.reduce((s,x)=>s+x[k],0);
+ const low=a.filter(x=>x.rem<=num(x.p.min)||x.rem<=0);
+ const mon=new Date().toISOString().slice(0,7),ms=S.filter(s=>s.status!=="cancelled"&&String(s.date).startsWith(mon)).reduce((s,x)=>s+num(x.qty),0);
+ return `<div class="card"><div class="grid">
+ <div class="stat"><b>${P.length}</b><span>Products</span></div><div class="stat"><b>${tot("rem")}</b><span>Units in godown</span></div>
+ <div class="stat"><b>${tot("rec")}</b><span>Received (since opening)</span></div><div class="stat"><b>${tot("sold")}</b><span>Sold</span></div>
+ <div class="stat"><b>${ms}</b><span>Sold this month</span></div><div class="stat"><b>${low.length}</b><span>Low / zero / negative</span></div></div></div>
+ <div class="card"><h2>Godown balance</h2><input id="prodQ" placeholder="Search code or name" value="${esc(prodQ)}" style="margin-bottom:10px">
+ ${tbl([["Code"],["Product"],["Unit"],["Opening","n"],["Received","n"],["Sold","n"],["Remaining","n"],["Status"]],
+ a.filter(x=>(x.p.code+" "+x.p.name).toLowerCase().includes(prodQ.toLowerCase())).map(x=>`<tr class="${x.rem<0?"bad":x.rem<=num(x.p.min)?"low":""}"><td>${esc(x.p.code)}</td><td>${esc(x.p.name)}</td><td>${esc(x.p.unit)}</td><td class="n">${x.open}</td><td class="n">${x.rec}</td><td class="n">${x.sold}</td><td class="n ${x.rem<0?"neg":""}"><b>${x.rem}</b></td><td>${x.rem<0?'<span class="pill r">Negative – review</span>':x.rem===0?'<span class="pill r">Out</span>':x.rem<=num(x.p.min)?'<span class="pill">Low</span>':"OK"}</td></tr>`))}
+ <button class="sec" id="expStock" style="margin-top:10px">Download Excel</button></div>`}
+
+function prod(){return `<div class="card"><h2>Add product</h2><div class="row">
+ <div><label>Code</label><input id="pc"></div><div><label>Product name</label><input id="pn"></div>
+ <div><label>Unit (pcs, cartons, bags, kg…)</label><input id="pu" value="pcs"></div><div><label>Opening quantity</label><input id="po" type="number" value="0"></div>
+ <div><label>Minimum stock level</label><input id="pm" type="number" value="0"></div></div><button class="pri" id="addProd">Save product</button></div>
+ <div class="card"><h2>Product register (${P.length})</h2>${tbl([["Code"],["Product"],["Unit"],["Min","n"],["Opening","n"],[""]],P.map(p=>`<tr><td>${esc(p.code)}</td><td>${esc(p.name)}</td><td><input data-u="${p._id}" value="${esc(p.unit)}" style="width:90px"></td><td class="n"><input data-m="${p._id}" type="number" value="${num(p.min)}" style="width:80px"></td><td class="n">${num(p.opening)}</td><td><button class="sec" data-save="${p._id}">Save</button></td></tr>`))}</div>`}
+
+function impView(){
+ let h=`<div class="card"><h2>Import opening stock from Excel</h2><p class="mu">Choose REMAINING.xlsx (columns CODE, ITEM, REM). Your file is only read, never changed. Review the flags below, fix duplicate codes, then approve.</p><input type="file" id="xl" accept=".xlsx,.xls,.csv"></div>`;
+ if(imp){const exist=new Set(P.map(p=>p.code)),cnt={};imp.forEach(r=>cnt[r.code]=(cnt[r.code]||0)+1);
+  const dup=imp.filter(r=>!r.code||cnt[r.code]>1||exist.has(r.code)),neg=imp.filter(r=>r.rem<0);
+  h+=`<div class="card"><h2>Review: ${imp.length} products · net quantity ${imp.reduce((s,r)=>s+r.rem,0)}</h2>
+  <p>${dup.length?`<span class="pill r">${dup.length} rows with missing/duplicate codes – give each a unique code</span> `:`<span class="pill">No duplicate codes</span> `}<span class="pill ${neg.length?"r":""}">${neg.length} negative balances</span></p>
+  ${tbl([["Code"],["Item"],["Remaining","n"],["Flag"]],imp.map((r,i)=>`<tr class="${dup.includes(r)?"bad":r.rem<0?"low":""}"><td><input data-ic="${i}" value="${esc(r.code)}" style="width:130px"></td><td>${esc(r.name)}</td><td class="n ${r.rem<0?"neg":""}">${r.rem}</td><td>${dup.includes(r)?"Duplicate / missing code":r.rem<0?"Negative – check physical count":""}</td></tr>`))}
+  <p class="mu">Negative balances are imported exactly as in your file so nothing is silently changed. Check them against a physical count and correct with incoming stock or by re-importing.</p>
+  <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="impOk" style="width:auto"> I have reviewed these flags and approve this as opening stock</label>
+  <button class="pri" id="doImp" ${dup.length?"disabled":""}>Approve &amp; import ${imp.length} products</button></div>`}
+ return h}
+
+function recv(){return `<div class="card"><h2>Record incoming stock</h2><div class="row">
+ <div><label>Product</label><select id="rp">${prodOpts()}</select></div><div><label>Quantity received</label><input id="rq" type="number" min="1"></div>
+ <div><label>Date</label><input id="rd" type="date" value="${today()}"></div><div><label>Supplier</label><input id="rs"></div><div><label>Delivery reference</label><input id="rr"></div></div>
+ <button class="pri" id="addRecv">Save delivery</button></div>
+ <div class="card"><h2>Recent deliveries</h2>${tbl([["Date"],["Product"],["Qty","n"],["Supplier"],["Ref"]],[...R].sort((a,b)=>String(b.at).localeCompare(a.at)).slice(0,30).map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.code)}</td><td class="n">${r.qty}</td><td>${esc(r.supplier)}</td><td>${esc(r.ref)}</td></tr>`))}</div>`}
+
+function sell(){return `<div class="card"><h2>Record a sale</h2><div class="row">
+ <div><label>Salesperson</label><select id="sr">${REPS.map(r=>`<option>${r}</option>`).join("")}</select></div>
+ <div><label>Product</label><select id="sp">${prodOpts()}</select></div><div><label>Quantity sold</label><input id="sq" type="number" min="1"></div>
+ <div><label>Date</label><input id="sd" type="date" value="${today()}"></div><div><label>Customer</label><input id="sc"></div><div><label>Invoice reference</label><input id="si"></div></div>
+ <p id="avail" class="mu"></p><button class="pri" id="addSale">Confirm sale</button></div>
+ <div class="card"><h2>Recent sales</h2>${salesTable(S.slice().sort((a,b)=>String(b.at).localeCompare(a.at)).slice(0,30))}</div>`}
+function salesTable(rows){return tbl([["Date"],["Salesperson"],["Product"],["Qty","n"],["Customer"],["Invoice"],[""]],rows.map(s=>`<tr class="${s.status==="cancelled"?"bad":""}"><td>${esc(s.date)}</td><td>${esc(s.rep)}</td><td>${esc(s.code)}</td><td class="n">${s.qty}</td><td>${esc(s.customer)}</td><td>${esc(s.inv)}</td><td>${s.status==="cancelled"?`<span class="pill r">Cancelled</span>`:`<button class="sec" data-cancel="${s._id}">Cancel</button>`}</td></tr>`))}
+
+function repStats(m){const a=S.filter(s=>s.status!=="cancelled"&&String(s.date).startsWith(m));const pm={};P.forEach(p=>pm[p.code]=p);return {a,pm}}
+function perf(){const {a,pm}=repStats(perfMonth),tot={};REPS.forEach(r=>tot[r]={});
+ a.forEach(s=>{const u=(pm[s.code]||{}).unit||"units";tot[s.rep]=tot[s.rep]||{};tot[s.rep][u]=(tot[s.rep][u]||0)+num(s.qty)});
+ const units=[...new Set(a.map(s=>(pm[s.code]||{}).unit||"units"))];
+ const rank=REPS.map(r=>({r,all:a.filter(s=>s.rep===r).reduce((x,s)=>x+num(s.qty),0)})).sort((x,y)=>y.all-x.all);
+ const byProd={};a.forEach(s=>{const k=s.rep+"|"+s.code;byProd[k]=(byProd[k]||0)+num(s.qty)});
+ return `<div class="card"><h2>Monthly sales by salesperson</h2><label>Month</label><input type="month" id="pm" value="${perfMonth}" style="max-width:200px">
+ ${tbl([["Rank"],["Salesperson"],["Total lines qty","n"],...units.map(u=>["In "+esc(u),"n"])],rank.map((x,i)=>`<tr><td>${i+1}</td><td><b>${x.r}</b></td><td class="n">${x.all}</td>${units.map(u=>`<td class="n">${tot[x.r][u]||0}</td>`).join("")}</tr>`))}
+ <p class="mu">Totals are also split by unit, so cartons and kilograms are never added together as one misleading figure.</p>
+ <button class="sec" id="expPerf">Download Excel report</button></div>
+ <div class="card"><h2>Quantities by product and salesperson</h2>${tbl([["Salesperson"],["Code"],["Product"],["Unit"],["Qty","n"]],Object.entries(byProd).sort().map(([k,q])=>{const [r,c]=k.split("|");const p=pm[c]||{};return `<tr><td>${r}</td><td>${esc(c)}</td><td>${esc(p.name)}</td><td>${esc(p.unit)}</td><td class="n">${q}</td></tr>`}))}</div>`}
+
+function hist(){const mv=[...P.map(p=>({at:p.at||"",date:p.at?String(p.at).slice(0,10):"",type:"Opening",code:p.code,q:num(p.opening),who:"Import"})),
+ ...R.map(r=>({at:r.at,date:r.date,type:"Received",code:r.code,q:num(r.qty),who:r.supplier||""})),
+ ...S.map(s=>({at:s.at,date:s.date,type:s.status==="cancelled"?"Sale (cancelled – reversed)":"Sold",code:s.code,q:s.status==="cancelled"?0:-num(s.qty),who:s.rep}))]
+ .filter(m=>(m.code+m.type+m.who).toLowerCase().includes(histQ.toLowerCase())).sort((a,b)=>String(b.at).localeCompare(a.at)).slice(0,300);
+ return `<div class="card"><h2>Stock movement history</h2><input id="histQ" placeholder="Filter by code, type or salesperson" value="${esc(histQ)}" style="margin-bottom:10px">
+ ${tbl([["Date"],["Type"],["Code"],["Change","n"],["Salesperson / supplier"]],mv.map(m=>`<tr><td>${esc(m.date)}</td><td>${esc(m.type)}</td><td>${esc(m.code)}</td><td class="n ${m.q<0?"neg":""}">${m.q>0?"+":""}${m.q}</td><td>${esc(m.who)}</td></tr>`))}
+ <p class="mu">Records are never deleted. A cancelled sale stays on file with its salesperson and is excluded from the stock balance.</p></div>
+ <div class="card"><h2>All sales (cancel here if needed)</h2>${salesTable(S.slice().sort((a,b)=>String(b.at).localeCompare(a.at)).slice(0,100))}</div>`}
+
+async function save(fn){try{await fn()}catch(e){note("Not saved: "+(e&&(e.message||e.code)||e),true);return false}return true}
+async function dl(name,rows,sheet){try{const ws=XLSX.utils.aoa_to_sheet(rows),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,sheet);
+ const d=XLSX.write(wb,{type:"array",bookType:"xlsx"});const dls=window.__gsDownloads;await dls.save({filename:name,data:d})}catch(e){note("Download failed: "+(e.message||e.code),true)}}
+
+function bind(){
+ const on=(id,ev,fn)=>{const e=$("#"+id);if(e)e[ev]=fn};
+ on("prodQ","oninput",e=>{prodQ=e.target.value;render()});on("histQ","oninput",e=>{histQ=e.target.value;render()});
+ on("pm","onchange",e=>{perfMonth=e.target.value;render()});
+ on("expStock","onclick",()=>{const b=bal();dl("G&S-godown-stock-"+today()+".xlsx",[["CODE","ITEM","UNIT","OPENING","RECEIVED","SOLD","REMAINING"],...Object.values(b).map(x=>[x.p.code,x.p.name,x.p.unit,x.open,x.rec,x.sold,x.rem])],"Stock")});
+ on("expPerf","onclick",()=>{const {a,pm}=repStats(perfMonth);dl("G&S-sales-"+perfMonth+".xlsx",[["SALESPERSON","DATE","CODE","PRODUCT","UNIT","QTY","CUSTOMER","INVOICE"],...a.sort((x,y)=>x.rep.localeCompare(y.rep)||String(x.date).localeCompare(y.date)).map(s=>[s.rep,s.date,s.code,(pm[s.code]||{}).name,(pm[s.code]||{}).unit,num(s.qty),s.customer,s.inv])],"Sales")});
+ on("addProd","onclick",async()=>{const code=$("#pc").value.trim(),name=$("#pn").value.trim();if(!code||!name)return note("Code and name are required.",true);
+  if(P.some(p=>p.code===code))return note("That product code already exists.",true);
+  if(await save(()=>db.doc("products/"+idOf(code)).set({code,name,unit:$("#pu").value.trim()||"pcs",opening:num($("#po").value),min:num($("#pm").value),at:new Date().toISOString()})))note("Product saved.")});
+ document.querySelectorAll("[data-save]").forEach(b=>b.onclick=async()=>{const id=b.dataset.save;if(await save(()=>db.doc("products/"+id).update({unit:$(`[data-u="${id}"]`).value.trim()||"pcs",min:num($(`[data-m="${id}"]`).value)})))note("Product updated.")});
+ on("xl","onchange",e=>{const f=e.target.files[0];if(!f)return;const fr=new FileReader();fr.onload=()=>{try{
+  const wb=XLSX.read(fr.result,{type:"array"}),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:""});
+  const g=(r,k)=>{const key=Object.keys(r).find(x=>x.trim().toUpperCase()===k);return key?r[key]:""};
+  imp=rows.map(r=>({code:String(g(r,"CODE")).trim(),name:String(g(r,"ITEM")).trim(),rem:num(g(r,"REM"))})).filter(r=>r.name&&r.name.toUpperCase()!=="TOTAL"&&!(r.code===""&&r.name===""));
+  if(!imp.length){imp=null;return note("No rows found. The file needs CODE, ITEM and REM columns.",true)}msg=null;render()}catch(x){note("Could not read the file: "+x.message,true)}};fr.readAsArrayBuffer(f)});
+ document.querySelectorAll("[data-ic]").forEach(i=>i.onchange=()=>{imp[+i.dataset.ic].code=i.value.trim();render()});
+ on("doImp","onclick",async()=>{if(!$("#impOk").checked)return note("Tick the approval box first.",true);const btn=$("#doImp");btn.disabled=true;
+  if(await save(async()=>{for(const r of imp)await db.doc("products/"+idOf(r.code)).set({code:r.code,name:r.name,unit:"pcs",opening:r.rem,min:0,at:new Date().toISOString()})})){const n=imp.length;imp=null;tab="dash";note(n+" products imported as opening stock. Set each product’s unit under Products.")}else btn.disabled=false});
+ on("addRecv","onclick",async()=>{const q=num($("#rq").value),code=$("#rp").value;if(!code||q<=0)return note("Choose a product and enter a quantity above zero.",true);
+  const btn=$("#addRecv");btn.disabled=true;if(await save(()=>db.collection("receipts").add({code,qty:q,date:$("#rd").value,supplier:$("#rs").value.trim(),ref:$("#rr").value.trim(),at:new Date().toISOString()})))note("Delivery saved. Stock increased by "+q+".");else btn.disabled=false});
+ const upd=()=>{const e=$("#avail"),c=$("#sp");if(e&&c&&c.value){const x=bal()[c.value];e.textContent=x?"Available: "+x.rem+" "+(x.p.unit||""):""}};on("sp","onchange",upd);upd();
+ on("addSale","onclick",async()=>{const code=$("#sp").value,q=num($("#sq").value),inv=$("#si").value.trim();if(!code||q<=0)return note("Choose a product and enter a quantity above zero.",true);
+  const x=bal()[code];if(q>x.rem)return note("Not enough stock. Only "+x.rem+" available.",true);
+  if(inv&&S.some(s=>s.inv===inv&&s.code===code&&s.status!=="cancelled"))return note("This invoice and product were already recorded.",true);
+  const btn=$("#addSale");btn.disabled=true;if(await save(()=>db.collection("sales").add({code,qty:q,rep:$("#sr").value,date:$("#sd").value,customer:$("#sc").value.trim(),inv,status:"confirmed",at:new Date().toISOString()})))note("Sale recorded for "+$("#sr").value+". Remaining: "+(x.rem-q));else btn.disabled=false});
+ document.querySelectorAll("[data-cancel]").forEach(b=>b.onclick=async()=>{const reason=prompt("Reason for cancelling this sale?");if(!reason)return;
+  if(await save(()=>db.doc("sales/"+b.dataset.cancel).update({status:"cancelled",reason,cancelledAt:new Date().toISOString()})))note("Sale cancelled and stock restored.")});
+}
+init();
+</script></body></html>

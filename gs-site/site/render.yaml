@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: gs-inventory
+    runtime: node
+    plan: starter
+    startCommand: node server.js
+    envVars:
+      - key: APP_PASSWORD
+        value: GS2025
+      - key: DATA_DIR
+        value: /data
+    disk:
+      name: gs-data
+      mountPath: /data
+      sizeGB: 1
